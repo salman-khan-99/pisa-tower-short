@@ -30,11 +30,13 @@ jobs:
           gdown 1y9LuWgY__8ic-c1MrGb5mof0VlY9dPn- -O pisa-tower-slim.zip
           unzip -q pisa-tower-slim.zip
           ffmpeg -y -loglevel error -i pisa-tower/data/narration.flac pisa-tower/data/narration.wav
+          sed -i "s/'--headless=new'/'--headless=new', '--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'/" pisa-tower/tools/capture.mjs
 
       - name: Install Chrome for Testing
         run: |
-          npx -y @puppeteer/browsers install chrome-headless-shell@stable --path "$HOME/.toon-chrome"
+          sudo npx -y @puppeteer/browsers install chrome-headless-shell@stable --install-deps --path "$HOME/.toon-chrome"
           CHROME_BIN=$(find "$HOME/.toon-chrome" -type f -name "chrome-headless-shell" | head -n 1)
+          "$CHROME_BIN" --version
           echo "CHROME=$CHROME_BIN" >> $GITHUB_ENV
 
       - name: Generate cues and mix audio
