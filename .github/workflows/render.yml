@@ -1,0 +1,66 @@
+name: Render Pisa Tower Short (Full 1080x1920 30fps)
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install ffmpeg and Python deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg unzip
+          pip install -q numpy scipy soundfile gdown
+
+      - name: Download project from Google Drive
+        run: |
+          gdown --id 1y9LuWgY__8ic-c1MrGb5mof0VlY9dPn- -O pisa-tower-slim.zip
+          unzip -q pisa-tower-slim.zip
+          ffmpeg -y -loglevel error -i pisa-tower/data/narration.flac pisa-tower/data/narration.wav
+
+      - name: Install Chrome for Testing
+        run: |
+          npx -y @puppeteer/browsers install chrome-headless-shell@stable --path "$HOME/.toon-chrome"
+          CHROME_BIN=$(find "$HOME/.toon-chrome" -type f -name "chrome-headless-shell" | head -n 1)
+          echo "CHROME=$CHROME_BIN" >> $GITHUB_ENV
+
+      - name: Generate cues and mix audio
+        working-directory: pisa-tower
+        run: |
+          node tools/capture.mjs cues data/cues.json
+          DUR=$(node tools/capture.mjs eval 'OP.end()')
+          echo "DUR=$DUR" >> $GITHUB_ENV
+          python3 tools/mix.py . "$DUR"
+
+      - name: Render full-quality 1080x1920 30fps MP4
+        working-directory: pisa-tower
+        run: |
+          mkdir -p renders
+          node tools/capture.mjs video renders/pisa-tower.mp4 0 "$DUR" 4 --audio
+          ffmpeg -y -loglevel error -i renders/pisa-tower.mp4 \
+            -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p \
+            -c:a aac -b:a 192k -movflags +faststart \
+            renders/pisa-tower_share.mp4
+          ls -lh renders/pisa-tower.mp4 renders/pisa-tower_share.mp4
+
+      - name: Upload rendered MP4s
+        uses: actions/upload-artifact@v4
+        with:
+          name: pisa-tower-full-quality-mp4
+          path: |
+            pisa-tower/renders/pisa-tower.mp4
+            pisa-tower/renders/pisa-tower_share.mp4
+          retention-days: 14
